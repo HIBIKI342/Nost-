@@ -1,0 +1,53 @@
+name: iOS build (unsigned IPA)
+
+# 手動で実行するか、mainブランチにpushしたときにビルドする
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3   # 手元のWindows環境と同じバージョンに合わせる
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      # 曲をPCから直接コピーできるように、ファイル共有を有効にする。
+      # 画面を消しても再生が続くように、バックグラウンド再生を有効にする。
+      - name: Configure Info.plist
+        run: |
+          PLIST=ios/Runner/Info.plist
+          set_bool() {
+            /usr/libexec/PlistBuddy -c "Add :$1 bool true" "$PLIST" 2>/dev/null \
+              || /usr/libexec/PlistBuddy -c "Set :$1 true" "$PLIST"
+          }
+          set_bool UIFileSharingEnabled
+          set_bool LSSupportsOpeningDocumentsInPlace
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST"
+
+      # 署名なしでビルドする（署名は、手元のSideloadlyなどで行う）
+      - name: Build iOS (no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry mp3_player.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mp3_player-ipa
+          path: mp3_player.ipa
+          retention-days: 14
