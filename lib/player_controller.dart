@@ -53,6 +53,37 @@ class GroupEntry {
   final List<String> coverPaths = []; // カバー画像探し用（先頭の数曲）
 }
 
+/// 曲一覧の左のジャンプバーの1項目（あ行・A・2010年代など）と、その先頭の曲の位置
+class JumpEntry {
+  const JumpEntry(this.label, this.index);
+
+  final String label;
+  final int index; // 表示中の曲一覧（visible）での位置
+}
+
+/// 並べ替え用に正規化した文字列の先頭から、ジャンプバーの見出し（#・A〜Z・あ〜わ行・漢・他）を決める
+String _kanaLabel(String? key) {
+  if (key == null || key.isEmpty) return '?';
+  final c = key.runes.first;
+  if (c >= 0x61 && c <= 0x7A) return String.fromCharCode(c - 0x20); // a〜z → A〜Z
+  if (c < 0x61 || (c >= 0x7B && c <= 0x7E)) return '#'; // 数字・記号
+  if (c >= 0x3041 && c <= 0x3093) {
+    // ひらがな（カタカナは、正規化でひらがなになっている）
+    if (c <= 0x304A) return 'あ';
+    if (c <= 0x3054) return 'か';
+    if (c <= 0x305E) return 'さ';
+    if (c <= 0x3069) return 'た';
+    if (c <= 0x306E) return 'な';
+    if (c <= 0x307D) return 'は';
+    if (c <= 0x3082) return 'ま';
+    if (c <= 0x3088) return 'や';
+    if (c <= 0x308D) return 'ら';
+    return 'わ';
+  }
+  if (c >= 0x4E00 && c <= 0x9FFF) return '漢';
+  return '他';
+}
+
 String formatDuration(Duration d) {
   final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
   final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -536,6 +567,50 @@ class PlayerController extends ChangeNotifier {
   }
 
   String get sortLabel => '${sortKeyTitle(sortKey)}順${ascending ? '▲' : '▼'}';
+
+  // ---------- ジャンプバー ----------
+
+  /// 曲一覧の左のジャンプバー用。今の並び順での「区切り」と、その先頭の曲の位置を返す。
+  /// タイトル順・アルバム順は あ行〜わ行・A〜Z、年代順は年（または年代）、長さ順は分ごとの区切り
+  List<JumpEntry> get jumpEntries {
+    final labelOf = _jumpLabeler();
+    final seen = <String>{};
+    final entries = <JumpEntry>[];
+    for (var i = 0; i < visible.length; i++) {
+      final label = labelOf(tracks[visible[i]]);
+      if (seen.add(label)) entries.add(JumpEntry(label, i));
+    }
+    return entries;
+  }
+
+  String Function(Track) _jumpLabeler() {
+    switch (sortKey) {
+      case SortKey.title:
+        return (t) => _kanaLabel(t.titleKey);
+      case SortKey.album:
+        return (t) => _kanaLabel(t.albumKey);
+      case SortKey.year:
+        // 年の種類が少なければ年ごと、多ければ年代（10年）ごとにする
+        final yearCount = {
+          for (final i in visible)
+            if (tracks[i].year != null) tracks[i].year!,
+        }.length;
+        final perYear = yearCount <= 20;
+        return (t) {
+          final y = t.year;
+          if (y == null) return '?';
+          return perYear
+              ? '’${(y % 100).toString().padLeft(2, '0')}'
+              : '${(y ~/ 10) % 10}0s';
+        };
+      case SortKey.duration:
+        return (t) {
+          final d = t.duration;
+          if (d == null) return '?';
+          return d.inMinutes >= 10 ? '10+' : '${d.inMinutes}分';
+        };
+    }
+  }
 
   // ---------- 検索 ----------
 

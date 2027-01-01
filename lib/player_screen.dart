@@ -6,6 +6,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'marquee_text.dart';
 import 'player_controller.dart';
 import 'playlist_ui.dart';
 import 'spectrum.dart';
@@ -26,8 +27,14 @@ class PlayerScreen extends StatelessWidget {
         final subtitle = track?.subtitle;
         final cover = track == null ? null : controller.covers.get(track.path);
         final screen = MediaQuery.sizeOf(context);
-        // スマホ（iOS・Android）では、カバー画像が大きくてスペクトラムが隠れるため、出さない
-        final showVisualizer = !(Platform.isIOS || Platform.isAndroid);
+        // スマホ（iOS・Android）では、スペクトラムをカバー画像の上に重ねる。
+        // パソコンでは、これまで通り、画面の中央に背景として敷く
+        final isPhone = Platform.isIOS || Platform.isAndroid;
+        final showVisualizer = !isPhone;
+        final titleStyle = Theme.of(context).textTheme.headlineSmall?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        );
         final coverSize = math.min(
           (screen.width - 48).clamp(180.0, 440.0).toDouble(),
           screen.height * 0.45,
@@ -45,8 +52,7 @@ class PlayerScreen extends StatelessWidget {
             scrolledUnderElevation: 0,
             actions: [
               // 棒グラフ／波形の切り替え（押すと、もう一方の表示になる）
-              if (showVisualizer)
-                IconButton(
+              IconButton(
                 tooltip: controller.visualizerStyle == VisualizerStyle.bars
                     ? '波形に切り替え'
                     : '棒グラフに切り替え',
@@ -101,29 +107,41 @@ class PlayerScreen extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _Cover(bytes: cover, size: coverSize),
-                          const SizedBox(height: 28),
-                          Text(
-                            track?.title ?? '曲が選択されていません',
-                            style: textTheme.headlineSmall?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                          _Cover(
+                            bytes: cover,
+                            size: coverSize,
+                            overlay: isPhone ? _CoverSpectrum(controller: controller) : null,
                           ),
+                          const SizedBox(height: 28),
+                          isPhone
+                              ? MarqueeText(
+                                  track?.title ?? '曲が選択されていません',
+                                  style: titleStyle,
+                                )
+                              : Text(
+                                  track?.title ?? '曲が選択されていません',
+                                  style: titleStyle,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                           if (subtitle != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                subtitle,
-                                style: textTheme.titleMedium
-                                    ?.copyWith(color: Colors.white70),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              child: isPhone
+                                  ? MarqueeText(
+                                      subtitle,
+                                      style: textTheme.titleMedium
+                                          ?.copyWith(color: Colors.white70),
+                                    )
+                                  : Text(
+                                      subtitle,
+                                      style: textTheme.titleMedium
+                                          ?.copyWith(color: Colors.white70),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                             ),
                           const SizedBox(height: 16),
                           _buildSeekBar(context, hasTrack),
@@ -328,10 +346,13 @@ class _FallbackGradient extends StatelessWidget {
 }
 
 class _Cover extends StatelessWidget {
-  const _Cover({required this.bytes, required this.size});
+  const _Cover({required this.bytes, required this.size, this.overlay});
 
   final Uint8List? bytes;
   final double size;
+
+  /// カバー画像の上に重ねる表示（スペクトラムなど）
+  final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
@@ -351,16 +372,65 @@ class _Cover extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
-        child: data == null
-            ? placeholder
-            : Image.memory(
-                data,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => placeholder,
+        child: Stack(
+          children: [
+            data == null
+                ? placeholder
+                : Image.memory(
+                    data,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => placeholder,
+                  ),
+            if (overlay != null) Positioned.fill(child: overlay!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// スマホで、カバー画像の上に重ねるスペクトラム（下側をうっすら暗くして、見やすくする）
+class _CoverSpectrum extends StatelessWidget {
+  const _CoverSpectrum({required this.controller});
+
+  final PlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final bars = controller.visualizerStyle == VisualizerStyle.bars;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [Colors.black.withValues(alpha: 0.55), Colors.transparent],
+                stops: const [0.0, 0.8],
               ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: FractionallySizedBox(
+              widthFactor: 1,
+              heightFactor: bars ? 0.55 : 0.8,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: SpectrumView(
+                  playing: controller.isPlaying,
+                  style: controller.visualizerStyle,
+                  color: const Color(0xCCFFFFFF),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -91,6 +91,8 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   final TextEditingController _searchCtl = TextEditingController();
+  final ScrollController _listCtl = ScrollController();
+  static const double _rowExtent = 68; // 曲の行の高さ（ジャンプで位置を計算するため固定する）
   bool _selectMode = false; // 複数の曲を選ぶモード
   final Set<String> _selected = {}; // 選んでいる曲（ファイルのパス）
 
@@ -99,6 +101,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     _searchCtl.dispose();
+    _listCtl.dispose();
     super.dispose();
   }
 
@@ -162,6 +165,13 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
     );
+  }
+
+  /// ジャンプバーから、曲一覧の指定の位置まで飛ぶ
+  void _jumpTo(int index) {
+    if (!_listCtl.hasClients) return;
+    final max = _listCtl.position.maxScrollExtent;
+    _listCtl.jumpTo((index * _rowExtent).clamp(0.0, max).toDouble());
   }
 
   // ---------- 複数選択・曲のメニュー ----------
@@ -387,7 +397,7 @@ class _LibraryPageState extends State<LibraryPage> {
         children: [
           Expanded(
             child: Text(
-              '${c.scopeLabel}　${c.visible.length} / ${c.scopeCount}曲',
+              '${c.scopeLabel}　${c.visible.length}曲',
               style: small,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -436,7 +446,16 @@ class _LibraryPageState extends State<LibraryPage> {
         if (c.busy) const LinearProgressIndicator(),
         _buildSearchBar(),
         _selectMode ? _buildSelectionBar() : _buildScopeLine(),
-        Expanded(child: _buildList()),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 左側のジャンプバー（並び順に合わせた見出しを押すと、その位置へ飛ぶ）
+              JumpBar(entries: c.jumpEntries, onJump: _jumpTo),
+              Expanded(child: _buildList()),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -470,6 +489,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     final highlight = Theme.of(context).colorScheme.primaryContainer;
     return ListView.builder(
+      controller: _listCtl,
+      itemExtent: _rowExtent,
       itemCount: c.visible.length,
       itemBuilder: (context, i) {
         final trackIndex = c.visible[i];

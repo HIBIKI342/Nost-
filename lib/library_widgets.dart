@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'library.dart';
@@ -248,6 +250,84 @@ class GroupSidebar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 曲一覧の左に置く縦長のジャンプバー。
+/// 見出し（あ・か・さ… / A・B… / ’15・’16… など）をタップ、または指でなぞると、その位置まで一覧が飛ぶ
+class JumpBar extends StatelessWidget {
+  const JumpBar({super.key, required this.entries, required this.onJump});
+
+  final List<JumpEntry> entries;
+
+  /// 見出しを選んだときに呼ばれる。引数は、一覧での位置
+  final ValueChanged<int> onJump;
+
+  static const double width = 36;
+
+  /// 高さに収まるように、見出しが多すぎるときは、間引いて減らす
+  static List<JumpEntry> _thin(List<JumpEntry> all, int max) {
+    final out = <JumpEntry>[];
+    int? last;
+    for (var k = 0; k < max; k++) {
+      final i = (k * (all.length - 1) / (max - 1)).round();
+      if (i != last) {
+        out.add(all[i]);
+        last = i;
+      }
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (entries.length < 2) return const SizedBox(width: width); // 区切りが1つだけなら、不要
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return SizedBox(
+      width: width,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const minRow = 16.0;
+          final maxRows = math.max(2, (constraints.maxHeight / minRow).floor());
+          final shown = entries.length <= maxRows ? entries : _thin(entries, maxRows);
+          final rowHeight = math.min(26.0, constraints.maxHeight / shown.length);
+
+          void jumpAt(double dy) {
+            final i = (dy / rowHeight).floor().clamp(0, shown.length - 1).toInt();
+            onJump(shown[i].index);
+          }
+
+          return Align(
+            alignment: Alignment.center,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (d) => jumpAt(d.localPosition.dy),
+              onVerticalDragStart: (d) => jumpAt(d.localPosition.dy),
+              onVerticalDragUpdate: (d) => jumpAt(d.localPosition.dy),
+              child: SizedBox(
+                width: width,
+                height: rowHeight * shown.length,
+                child: Column(
+                  children: [
+                    for (final e in shown)
+                      SizedBox(
+                        height: rowHeight,
+                        child: Center(
+                          child: Text(
+                            e.label,
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 11, height: 1, color: color),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
