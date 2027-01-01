@@ -710,6 +710,20 @@ class PlayerController extends ChangeNotifier {
     await _player.resume();
   }
 
+  /// 再生する（ロック画面の「再生」ボタンなど）
+  Future<void> play() async {
+    if (current == null) {
+      if (visible.isNotEmpty) await playTrack(visible.first);
+      return;
+    }
+    if (!isPlaying) await _player.resume();
+  }
+
+  /// 一時停止する（ロック画面の「一時停止」ボタンなど）
+  Future<void> pause() async {
+    if (isPlaying) await _player.pause();
+  }
+
   Future<void> togglePlayPause() async {
     if (current == null) {
       if (visible.isNotEmpty) await playTrack(visible.first);

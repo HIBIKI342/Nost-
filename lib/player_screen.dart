@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -25,6 +26,8 @@ class PlayerScreen extends StatelessWidget {
         final subtitle = track?.subtitle;
         final cover = track == null ? null : controller.covers.get(track.path);
         final screen = MediaQuery.sizeOf(context);
+        // スマホ（iOS・Android）では、カバー画像が大きくてスペクトラムが隠れるため、出さない
+        final showVisualizer = !(Platform.isIOS || Platform.isAndroid);
         final coverSize = math.min(
           (screen.width - 48).clamp(180.0, 440.0).toDouble(),
           screen.height * 0.45,
@@ -42,7 +45,8 @@ class PlayerScreen extends StatelessWidget {
             scrolledUnderElevation: 0,
             actions: [
               // 棒グラフ／波形の切り替え（押すと、もう一方の表示になる）
-              IconButton(
+              if (showVisualizer)
+                IconButton(
                 tooltip: controller.visualizerStyle == VisualizerStyle.bars
                     ? '波形に切り替え'
                     : '棒グラフに切り替え',
@@ -68,7 +72,8 @@ class PlayerScreen extends StatelessWidget {
             children: [
               _BlurredBackground(bytes: cover, keyValue: track?.path),
               // 画面の中央に敷く、飾りの波形（左右に余白。操作は邪魔しない）
-              Positioned.fill(
+              if (showVisualizer)
+                Positioned.fill(
                 child: IgnorePointer(
                   child: Padding(
                     padding: EdgeInsets.symmetric(

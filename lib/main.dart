@@ -1,23 +1,61 @@
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart' show AudioService, AudioServiceConfig;
+import 'package:audioplayers/audioplayers.dart'
+    show
+        AVAudioSessionCategory,
+        AudioContext,
+        AudioContextAndroid,
+        AudioContextIOS,
+        AudioPlayer;
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'library.dart';
 import 'library_widgets.dart';
+import 'now_playing.dart';
 import 'player_controller.dart';
 import 'player_screen.dart';
 import 'playlist_ui.dart';
 
-void main() => runApp(const Mp3PlayerApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isIOS) {
+    // audioplayersの初期設定は「他のアプリの音と混ぜる」になっていて、
+    // その状態だと、iOSはこのアプリを「再生中のアプリ」として扱わず、ロック画面に操作が出ない。
+    // 混ぜない設定にする（他の音楽アプリが鳴っていたら、こちらが再生を始めた時点で止まる）。
+    await AudioPlayer.global.setAudioContext(
+      AudioContext(
+        iOS: AudioContextIOS(
+          category: AVAudioSessionCategory.playback,
+          options: const {},
+        ),
+        android: AudioContextAndroid(),
+      ),
+    );
+  }
+  final controller = PlayerController();
+  if (Platform.isIOS) {
+    // ロック画面・コントロールセンターに、再生中の曲と操作ボタンを出す
+    await AudioService.init(
+      builder: () => NowPlayingHandler(controller),
+      config: const AudioServiceConfig(),
+    );
+  }
+  runApp(Mp3PlayerApp(controller: controller));
+}
 
 class Mp3PlayerApp extends StatefulWidget {
-  const Mp3PlayerApp({super.key});
+  const Mp3PlayerApp({super.key, required this.controller});
+
+  final PlayerController controller;
 
   @override
   State<Mp3PlayerApp> createState() => _Mp3PlayerAppState();
 }
 
 class _Mp3PlayerAppState extends State<Mp3PlayerApp> {
-  final PlayerController _controller = PlayerController();
+  PlayerController get _controller => widget.controller;
 
   @override
   void initState() {
