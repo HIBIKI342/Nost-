@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-/// 表示の種類（棒グラフ／波形）
-enum VisualizerStyle { bars, wave }
+/// 表示の種類（棒グラフ／波形／なし）
+enum VisualizerStyle { bars, wave, none }
 
 /// 波形を作る正弦波の成分：(波の細かさ, 大きさ, 動く速さ, 位相)
 const List<(double, double, double, double)> _waveComponents = [
@@ -143,6 +143,7 @@ class _SpectrumViewState extends State<SpectrumView>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.style == VisualizerStyle.none) return const SizedBox.shrink();
     return RepaintBoundary(
       child: CustomPaint(
         size: Size.infinite,
@@ -167,6 +168,8 @@ class _VisualPainter extends CustomPainter {
         _paintBars(canvas, size);
       case VisualizerStyle.wave:
         _paintWave(canvas, size);
+      case VisualizerStyle.none:
+        break;
     }
   }
 

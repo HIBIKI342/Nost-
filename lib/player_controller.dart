@@ -867,11 +867,10 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 再生画面のビジュアライザーを、棒グラフと波形で切り替える
-  void toggleVisualizerStyle() {
-    visualizerStyle = visualizerStyle == VisualizerStyle.bars
-        ? VisualizerStyle.wave
-        : VisualizerStyle.bars;
+  /// 再生画面のスペクトラムの表示を選ぶ（棒グラフ／波形／なし）
+  void setVisualizerStyle(VisualizerStyle style) {
+    if (style == visualizerStyle) return;
+    visualizerStyle = style;
     _saveSettings();
     notifyListeners();
   }
