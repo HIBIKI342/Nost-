@@ -867,10 +867,15 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 再生画面のスペクトラムの表示を選ぶ（棒グラフ／波形／なし）
-  void setVisualizerStyle(VisualizerStyle style) {
-    if (style == visualizerStyle) return;
-    visualizerStyle = style;
+  /// 再生画面のスペクトラムを、押すたびに 棒 → 波 → 円 → なし → 棒… と切り替える
+  void cycleVisualizerStyle() {
+    const order = [
+      VisualizerStyle.bars,
+      VisualizerStyle.wave,
+      VisualizerStyle.circle,
+      VisualizerStyle.none,
+    ];
+    visualizerStyle = order[(order.indexOf(visualizerStyle) + 1) % order.length];
     _saveSettings();
     notifyListeners();
   }

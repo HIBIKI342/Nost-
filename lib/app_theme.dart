@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
 /// テーマカラー
-const Color kBaseColor = Color(0xFFCFC7C3); // ベースカラー：画面の背景
-const Color kSubColor = Color(0xFF008291); // サブカラー：上部のバー、選択中の項目など
-const Color kAccentColor = Color(0xFFEFA72B); // アクセントカラー：再生ボタン・スライダーなど
+const Color kBaseColor = Color(0xFFECF0F4); // ベースカラー：画面の背景
+const Color kSubColor = Color(0xFF008291); // サブカラー：上部のバー、選択中の項目、再生画面のボタンなど
+const Color kAccentColor = Color(0xFFEFA72B); // アクセントカラー：切り替えボタンで選ばれているほうなど
 
 Color _over(Color top, double alpha, Color bottom) =>
     Color.alphaBlend(top.withValues(alpha: alpha), bottom);
 
 ThemeData buildAppTheme() {
-  const ink = Color(0xFF1F1B1A); // 文字の色
+  const ink = Color(0xFF1B1F23); // 文字の色
   final scheme = ColorScheme.fromSeed(seedColor: kSubColor).copyWith(
     // サブカラー
     primary: kSubColor,
@@ -24,14 +24,14 @@ ThemeData buildAppTheme() {
     // ベースカラー：背景と、そこから少し明るく／暗くした面の色
     surface: kBaseColor,
     onSurface: ink,
-    onSurfaceVariant: const Color(0xFF4D4541),
+    onSurfaceVariant: const Color(0xFF454B53),
     surfaceContainerLowest: _over(Colors.white, 0.45, kBaseColor),
     surfaceContainerLow: _over(Colors.white, 0.30, kBaseColor),
     surfaceContainer: _over(Colors.white, 0.20, kBaseColor),
     surfaceContainerHigh: _over(Colors.white, 0.12, kBaseColor),
     surfaceContainerHighest: _over(Colors.black, 0.08, kBaseColor),
-    outline: const Color(0xFF7D7571),
-    outlineVariant: const Color(0xFFB0A8A4),
+    outline: const Color(0xFF7A8088),
+    outlineVariant: const Color(0xFFC4CAD2),
     surfaceTint: Colors.transparent,
   );
   return ThemeData(

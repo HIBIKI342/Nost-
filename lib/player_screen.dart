@@ -27,10 +27,8 @@ class PlayerScreen extends StatelessWidget {
         final subtitle = track?.subtitle;
         final cover = track == null ? null : controller.covers.get(track.path);
         final screen = MediaQuery.sizeOf(context);
-        // スマホ（iOS・Android）では、スペクトラムをカバー画像の上に重ねる。
-        // パソコンでは、これまで通り、画面の中央に背景として敷く
+        // スマホ（iOS・Android）だけ、長い曲名を流して表示する
         final isPhone = Platform.isIOS || Platform.isAndroid;
-        final showVisualizer = !isPhone;
         final titleStyle = Theme.of(context).textTheme.headlineSmall?.copyWith(
           color: Colors.white,
           fontWeight: FontWeight.bold,
@@ -51,23 +49,11 @@ class PlayerScreen extends StatelessWidget {
             elevation: 0,
             scrolledUnderElevation: 0,
             actions: [
-              // スペクトラムの表示を選ぶ（棒グラフ／波形／なし）
-              PopupMenuButton<VisualizerStyle>(
-                tooltip: 'スペクトラムの表示',
-                icon: const Icon(Icons.graphic_eq),
-                onSelected: controller.setVisualizerStyle,
-                itemBuilder: (_) => [
-                  for (final (style, label) in const [
-                    (VisualizerStyle.bars, '棒グラフ'),
-                    (VisualizerStyle.wave, '波形'),
-                    (VisualizerStyle.none, 'なし'),
-                  ])
-                    CheckedPopupMenuItem(
-                      value: style,
-                      checked: controller.visualizerStyle == style,
-                      child: Text(label),
-                    ),
-                ],
+              // スペクトラムの切り替え（押すたびに 棒 → 波 → 円 → なし → 棒…）
+              IconButton(
+                tooltip: 'スペクトラム：${_styleLabel(controller.visualizerStyle)}（押すと切り替え）',
+                icon: Icon(_styleIcon(controller.visualizerStyle)),
+                onPressed: controller.cycleVisualizerStyle,
               ),
               // 今かかっている曲を、プレイリストに追加する
               IconButton(
@@ -83,27 +69,6 @@ class PlayerScreen extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               _BlurredBackground(bytes: cover, keyValue: track?.path),
-              // 画面の中央に敷く、飾りの波形（左右に余白。操作は邪魔しない）
-              if (showVisualizer && controller.visualizerStyle != VisualizerStyle.none)
-                Positioned.fill(
-                child: IgnorePointer(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: math.max(24.0, screen.width * 0.08),
-                    ),
-                    child: Center(
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 200,
-                        child: SpectrumView(
-                          playing: controller.isPlaying,
-                          style: controller.visualizerStyle,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               SafeArea(
                 child: Center(
                   child: ConstrainedBox(
@@ -116,7 +81,7 @@ class PlayerScreen extends StatelessWidget {
                           _Cover(
                             bytes: cover,
                             size: coverSize,
-                            overlay: isPhone && controller.visualizerStyle != VisualizerStyle.none
+                            overlay: controller.visualizerStyle != VisualizerStyle.none
                                 ? _CoverSpectrum(controller: controller)
                                 : null,
                           ),
@@ -182,10 +147,10 @@ class PlayerScreen extends StatelessWidget {
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 6,
-                activeTrackColor: kAccentColor,
-                thumbColor: kAccentColor,
+                activeTrackColor: kSubColor,
+                thumbColor: kSubColor,
                 inactiveTrackColor: Colors.white30,
-                overlayColor: kAccentColor.withValues(alpha: 0.25),
+                overlayColor: kSubColor.withValues(alpha: 0.25),
                 disabledActiveTrackColor: Colors.white38,
                 disabledInactiveTrackColor: Colors.white24,
                 disabledThumbColor: Colors.white38,
@@ -245,7 +210,7 @@ class PlayerScreen extends StatelessWidget {
           Icons.shuffle,
           tooltip: 'シャッフル',
           size: 30,
-          color: controller.shuffle ? kAccentColor : Colors.white,
+          color: controller.shuffle ? kSubColor : Colors.white,
           onPressed: controller.toggleShuffle,
         ),
         _control(
@@ -258,8 +223,8 @@ class PlayerScreen extends StatelessWidget {
           tooltip: controller.isPlaying ? '一時停止' : '再生',
           iconSize: 52,
           style: IconButton.styleFrom(
-            backgroundColor: kAccentColor,
-            foregroundColor: Colors.black87,
+            backgroundColor: kSubColor,
+            foregroundColor: Colors.white,
             disabledBackgroundColor: Colors.white24,
           ),
           onPressed: noTracks ? null : controller.togglePlayPause,
@@ -285,7 +250,7 @@ class PlayerScreen extends StatelessWidget {
             RepeatSetting.one => '1曲リピート',
           },
           size: 30,
-          color: repeatActive ? kAccentColor : Colors.white,
+          color: repeatActive ? kSubColor : Colors.white,
           onPressed: controller.cycleRepeat,
         ),
       ],
@@ -400,7 +365,7 @@ class _Cover extends StatelessWidget {
   }
 }
 
-/// スマホで、カバー画像の上に重ねるスペクトラム（下側をうっすら暗くして、見やすくする）
+/// カバー画像の上に重ねるスペクトラム（見やすいように、うっすら暗くする）
 class _CoverSpectrum extends StatelessWidget {
   const _CoverSpectrum({required this.controller});
 
@@ -408,33 +373,47 @@ class _CoverSpectrum extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bars = controller.visualizerStyle == VisualizerStyle.bars;
+    final style = controller.visualizerStyle;
+    final bars = style == VisualizerStyle.bars;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Colors.black.withValues(alpha: 0.55), Colors.transparent],
-                stops: const [0.0, 0.8],
+          // 棒グラフのときは下側だけ、波・円のときは全体を、うっすら暗くする
+          if (bars)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Colors.black.withValues(alpha: 0.55), Colors.transparent],
+                  stops: const [0.0, 0.8],
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            ColoredBox(color: Colors.black.withValues(alpha: 0.3)),
           Align(
-            alignment: Alignment.bottomCenter,
+            alignment: bars ? Alignment.bottomCenter : Alignment.center,
             child: FractionallySizedBox(
               widthFactor: 1,
-              heightFactor: bars ? 0.55 : 0.8,
+              heightFactor: switch (style) {
+                VisualizerStyle.bars => 0.55,
+                VisualizerStyle.wave => 0.6,
+                _ => 1.0,
+              },
               child: Padding(
                 // 下の余白はつくらず、棒の底辺をカバー画像の底辺に合わせる
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: style == VisualizerStyle.circle
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.symmetric(horizontal: 12),
                 child: SpectrumView(
                   playing: controller.isPlaying,
-                  style: controller.visualizerStyle,
-                  color: const Color(0x99FFFFFF), // 透明度を高めの白
+                  style: style,
+                  // 波は細い線なので、棒・円より濃い白にする
+                  color: style == VisualizerStyle.wave
+                      ? const Color(0xE6FFFFFF)
+                      : const Color(0x99FFFFFF),
                 ),
               ),
             ),
@@ -444,3 +423,17 @@ class _CoverSpectrum extends StatelessWidget {
     );
   }
 }
+
+String _styleLabel(VisualizerStyle s) => switch (s) {
+      VisualizerStyle.bars => '棒グラフ',
+      VisualizerStyle.wave => '波形',
+      VisualizerStyle.circle => '円',
+      VisualizerStyle.none => 'なし',
+    };
+
+IconData _styleIcon(VisualizerStyle s) => switch (s) {
+      VisualizerStyle.bars => Icons.equalizer,
+      VisualizerStyle.wave => Icons.waves,
+      VisualizerStyle.circle => Icons.radio_button_unchecked,
+      VisualizerStyle.none => Icons.visibility_off_outlined,
+    };
